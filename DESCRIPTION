@@ -8,6 +8,8 @@ Description: Presents a statistical method that uses a recursive algorithm for s
 License: GPL-2
 Imports: Brobdingnag, parallel, nlme, Matrix, MASS, splines, Rcpp,
         mvtnorm
+Suggests: testthat (>= 3.1.0)
+Config/testthat/edition: 3
 LinkingTo: Rcpp, RcppArmadillo
 NeedsCompilation: yes
 Maintainer: Francisco Rosales <francisco.rosales-marticorena@protonmail.com>

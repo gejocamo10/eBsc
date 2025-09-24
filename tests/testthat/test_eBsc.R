@@ -19,7 +19,7 @@ test_that("nonparametric eBsc with fixed q returns a coherent fit", {
       tol.rho = 0.05,
       max.iter = 8
     )
-  }, `mvtnorm::rmvt` = mock_rmvt)
+  }, rmvt = mock_rmvt, .package = "mvtnorm")
 
   expect_equal(length(fit$data), length(y))
   expect_equal(length(fit$f.hat), length(y))
@@ -27,7 +27,7 @@ test_that("nonparametric eBsc with fixed q returns a coherent fit", {
   expect_true(is.matrix(fit$cb.hat))
   expect_equal(ncol(fit$cb.hat), 2)
   expect_false(anyNA(fit$lambda.hat))
-  expect_equal(fit$res, as.numeric(fit$data - fit$f.hat))
+  expect_equal(as.numeric(fit$res), as.numeric(fit$data - fit$f.hat))
   expect_true(exists("BasiseBsc", envir = .GlobalEnv, inherits = FALSE))
   basis <- get("BasiseBsc", envir = .GlobalEnv)
   expect_true(is.list(basis))
@@ -51,7 +51,7 @@ test_that("deterministic eBsc produces finite estimates", {
       tol.rho = 0.05,
       max.iter = 5
     )
-  }, `mvtnorm::rmvt` = mock_rmvt)
+  }, rmvt = mock_rmvt, .package = "mvtnorm")
 
   expect_equal(fit$q.hat, 3)
   expect_true(is.numeric(fit$lambda.hat))
@@ -63,7 +63,7 @@ test_that("deterministic eBsc produces finite estimates", {
 })
 
 test_that("get_lambda falls back to default when uniroot fails", {
-  zero_range <- c(1, 2)
+  zero_range <- c(0, 0)
   coefs <- rep(0, 5)
   eigens <- rep(1, 5)
   rhos <- rep(1, 5)
