@@ -28,6 +28,34 @@ EBCq <- function(y, q, method = "N", R0 = NULL, zero_range = c(-45,1), ARpMAq = 
     log10lambdas <- vars <- lambdas.hat <- sigma2s.hat <- rep(NA,25)
     S.hat <- R.hat <- matrix(NA,neBsc,neBsc)
     niter <- NA    
+    safe_solve <- function(mat, eps0 = 1e-8, max_iter = 6) {
+        inv <- tryCatch(solve(mat), error = identity)
+        if (!inherits(inv, "error")) {
+            return(inv)
+        }
+        eps <- eps0
+        iter <- 1
+        n <- nrow(mat)
+        while (iter <= max_iter) {
+            adjusted <- mat + diag(eps, n, n)
+            inv <- tryCatch(solve(adjusted), error = identity)
+            if (!inherits(inv, "error")) {
+                return(inv)
+            }
+            eps <- eps * 10
+            iter <- iter + 1
+        }
+        eig <- eigen(mat, symmetric = TRUE)
+        eig$values[eig$values < eps0] <- eps0
+        eig$vectors %*% diag(1 / eig$values) %*% t(eig$vectors)
+    }
+
+    ensure_spd <- function(mat, eps = 1e-8) {
+        sym <- (mat + t(mat)) / 2
+        eig <- eigen(sym, symmetric = TRUE)
+        eig$values[eig$values < eps] <- eps
+        eig$vectors %*% diag(eig$values, length(eig$values), length(eig$values)) %*% t(eig$vectors)
+    }
    
 #####################
 #deterministic method
@@ -65,7 +93,8 @@ EBCq <- function(y, q, method = "N", R0 = NULL, zero_range = c(-45,1), ARpMAq = 
         # cbs
         coefs = t(Phi.mat) %*% y 
         PRP = t(Phi.mat) %*% R.hat %*% Phi.mat
-        SR.hat = Phi.mat %*% solve(PRP + lambda.hat * diag(eigens)) %*% t(Phi.mat)
+        SR.hat = Phi.mat %*% safe_solve(PRP + lambda.hat * diag(eigens)) %*% t(Phi.mat)
+        SR.hat = ensure_spd(SR.hat)
         #
         #tempo = PRP + lambda.hat * diag(eigens)
         #tempo.eigen = eigen(tempo)
@@ -153,7 +182,8 @@ EBCq <- function(y, q, method = "N", R0 = NULL, zero_range = c(-45,1), ARpMAq = 
         # cbs
         coefs = t(Phi.mat) %*% y 
         PRP = t(Phi.mat) %*% R.hat %*% Phi.mat
-        SR.hat = Phi.mat %*% solve(PRP + lambda.hat * diag(eigens)) %*% t(Phi.mat)
+        SR.hat = Phi.mat %*% safe_solve(PRP + lambda.hat * diag(eigens)) %*% t(Phi.mat)
+        SR.hat = ensure_spd(SR.hat)
 
         reps = 5000
         alpha = 0.05
@@ -184,69 +214,70 @@ EBCq <- function(y, q, method = "N", R0 = NULL, zero_range = c(-45,1), ARpMAq = 
 #parametric method
 ##################
 
-if(method=="P"){
-    if((ARpMAq[1] == 0)&(ARpMAq[2] == 0)){
-        correlation <- NULL;
-        mm <- lmm(y = y, q = q, parameters = correlation);
-    }else{
-        correlation <- parse(text = paste("corARMA(","p=",ARpMAq[1],",q=",ARpMAq[2],")",sep=""))
-        mm <- lmm(y = y, q = q, parameters = correlation)
-    }
-    R.hat      <- mm$R.hat
-    sigma2.hat <- mm$sigma2.hat
-    sigma2.hat = (sdy^2) * sigma2.hat
+    if(method=="P"){
+        if((ARpMAq[1] == 0)&(ARpMAq[2] == 0)){
+            correlation <- NULL;
+            mm <- lmm(y = y, q = q, parameters = correlation);
+        }else{
+            correlation <- parse(text = paste("corARMA(","p=",ARpMAq[1],",q=",ARpMAq[2],")",sep=""))
+            mm <- lmm(y = y, q = q, parameters = correlation)
+        }
+        R.mat      <- mm$R.hat
+        sigma2.hat <- mm$sigma2.hat
+        sigma2.hat = (sdy^2) * sigma2.hat
 
-    if (norm((R.hat-diag(neBsc)),"F")<2e-06){
-        rho.fit = 1
-    }else{
-        s = 1:(neBsc-1);
-        rho.fit = 1+2*sapply(1:neBsc, function(i) sum(cos(pi*(i-1)*s/(neBsc-1))*R.hat[1,2:neBsc]))
-    }
+        if (norm((R.mat-diag(neBsc)),"F")<2e-06){
+            rho.fit = 1
+        }else{
+            s = 1:(neBsc-1);
+            rho.fit = 1+2*sapply(1:neBsc, function(i) sum(cos(pi*(i-1)*s/(neBsc-1))*R.mat[1,2:neBsc]))
+        }
 
-    log10lambda.hat = mm$lambda.hat
-    Lambda = 10^log10lambda.hat
+        log10lambda.hat = mm$lambda.hat
+        Lambda = 10^log10lambda.hat
 
-    rho = coefs ^ 2 * Lambda * eigens * rho.fit / (1 + Lambda * eigens * rho.fit)
-    rho = rho / mean(rho)
+        rho = coefs ^ 2 * Lambda * eigens * rho.fit / (1 + Lambda * eigens * rho.fit)
+        rho = rho / mean(rho)
       
-    ##smoothed rhos
-    rho.fit1 = smoothrhos(rho = rho, BasiseBsc = BasiseBsc[[2]], zero_range = zero_range)
-    rho.fit = rho.fit1/mean(rho.fit1)  
-    
-    ##final estimates
-    f.hat   = sdy * Phi.mat %*% (coefs/(1 + Lambda * eigens * rho.fit))
-    etq.hat = Eq(log10lambda = log10(Lambda), coefs = coefs, eigens = eigens, rhos = rho.fit, neBsc = neBsc, q = q)
-    R.hat   = sapply(1:neBsc, function(i) mean(cos(pi * x * (i-1)) * rho.fit))
-    lambda.hat = Lambda   
+        ##smoothed rhos
+        rho.fit1 = smoothrhos(rho = rho, BasiseBsc = BasiseBsc[[2]], zero_range = zero_range)
+        rho.fit = rho.fit1/mean(rho.fit1)  
+        
+        ##final estimates
+        f.hat   = sdy * Phi.mat %*% (coefs/(1 + Lambda * eigens * rho.fit))
+        etq.hat = Eq(log10lambda = log10(Lambda), coefs = coefs, eigens = eigens, rhos = rho.fit, neBsc = neBsc, q = q)
+        R.hat.mat   = toeplitz(sapply(1:neBsc, function(i) mean(cos(pi * seq(0,1,length.out=neBsc) * (i-1)) * rho.fit)))
+        lambda.hat = Lambda   
 
-    # cbs
-    coefs = t(Phi.mat) %*% y 
-    PRP = t(Phi.mat) %*% R.hat %*% Phi.mat
-    SR.hat = Phi.mat %*% solve(PRP + lambda.hat * diag(eigens)) %*% t(Phi.mat)
+        # cbs
+        coefs = t(Phi.mat) %*% y 
+        PRP = t(Phi.mat) %*% R.hat.mat %*% Phi.mat
+        SR.hat = Phi.mat %*% safe_solve(PRP + lambda.hat * diag(eigens)) %*% t(Phi.mat)
+        SR.hat = ensure_spd(SR.hat)
 
-    reps = 5000
-    alpha = 0.05
-    temp = rmvt(round(reps/(1 - alpha)), sigma = sigma2.hat * SR.hat, df = neBsc + 1, type = "shifted")
-    C = sort(apply((temp)^2, 1, sum))[reps]
-    fluctuations = temp[(apply((temp)^2, 1, sum)) <= C, ]
+        reps = 5000
+        alpha = 0.05
+        temp = rmvt(round(reps/(1 - alpha)), sigma = sigma2.hat * SR.hat, df = neBsc + 1, type = "shifted")
+        C = sort(apply((temp)^2, 1, sum))[reps]
+        fluctuations = temp[(apply((temp)^2, 1, sum)) <= C, ]
 
-    posterior.samples = sapply(1:reps, function(i) f.hat + fluctuations[i])
-    posterior.samples.max = apply(posterior.samples,1,max)
-    posterior.samples.min = apply(posterior.samples,1,min)
-    cb.hat = cbind(posterior.samples.min,posterior.samples.max)
-    R.hat = R.hat[1,]
-    
-    outcome <-
-        list(
-            f.hat = f.hat,
-            R.hat = R.hat,
-            lambda.hat = Lambda,
-            etq.hat = etq.hat,
-            niter = 1,
-            sigma2.hat = sigma2.hat,
-            cb.hat = cb.hat
-        )    
-}
+        posterior.samples = sapply(1:reps, function(i) f.hat + fluctuations[i])
+        posterior.samples.max = apply(posterior.samples,1,max)
+        posterior.samples.min = apply(posterior.samples,1,min)
+        cb.hat = cbind(posterior.samples.min,posterior.samples.max)
+        R.hat = R.hat.mat[1,]
+        
+        outcome <-
+            list(
+                f.hat = f.hat,
+                R.hat = R.hat,
+                lambda.hat = Lambda,
+                etq.hat = etq.hat,
+                niter = 1,
+                sigma2.hat = sigma2.hat,
+                cb.hat = cb.hat
+            )    
+    }
     
 outcome
 }

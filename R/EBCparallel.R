@@ -5,6 +5,7 @@ EBCparallel <- function(y, qq = NULL, method = "N", parallel = FALSE, R0 = NULL,
 
     ## initialize variables
     f.Hat <- R.Hat <- lambda.Hat <- sigma2.Hat <- niter <- NA
+    cb.Hat <- NULL
 
     ## one q
 

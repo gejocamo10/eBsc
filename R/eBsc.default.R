@@ -14,8 +14,11 @@ est$sigma2.hat <- est$sigma2.hat
 est$data       <- est$data
 est$out        <- est$out
 
+if (!is.null(est$niter)) {
+    est$iterations <- est$niter
+}
+
 est$call <- match.call()
 class(est) <- "eBsc"
 est
 }
-
