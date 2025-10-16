@@ -1,1 +1,9 @@
 1812.06948v2.pdf
+.Rproj.user
+.Rhistory
+*.Rproj
+eBsc.Rcheck/
+eBsc_*.tar.gz
+src/*.o
+src/*.so
+docs/

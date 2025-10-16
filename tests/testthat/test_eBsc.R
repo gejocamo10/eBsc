@@ -121,7 +121,7 @@ test_that("get_lambda falls back to default when uniroot fails", {
   q <- 2
 
   expect_message(
-    lambda <- get_lambda(zero_range, coefs, eigens, rhos, neBsc, q),
+    lambda <- eBsc:::get_lambda(zero_range, coefs, eigens, rhos, neBsc, q),
     "non-optimal"
   )
   expect_equal(lambda, 5)
